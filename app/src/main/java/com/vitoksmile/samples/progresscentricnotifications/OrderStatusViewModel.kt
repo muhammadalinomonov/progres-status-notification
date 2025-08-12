@@ -62,7 +62,10 @@ class OrderStatusViewModel(
 
     private fun update(orderStatus: OrderStatus) {
         _orderStatus.update { orderStatus }
-        notificationBuilder.show(orderStatus)
+        viewModelScope.launch {
+            notificationBuilder.show(orderStatus)
+        }
+
     }
 
     // Define ViewModel factory in a companion object

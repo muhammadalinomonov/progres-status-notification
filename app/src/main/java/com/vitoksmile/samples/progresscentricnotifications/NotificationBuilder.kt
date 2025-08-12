@@ -4,20 +4,45 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.drawable.Icon
+import android.view.View
+import android.widget.PopupWindow
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
+import androidx.core.graphics.createBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 
 interface NotificationBuilder {
 
-    fun show(orderStatus: OrderStatus)
+    suspend fun show(orderStatus: OrderStatus)
 }
 
 class NotificationBuilderImpl(
     private val context: Context,
 ) : NotificationBuilder {
 
-    override fun show(orderStatus: OrderStatus) = show { builder ->
+    override suspend fun show(orderStatus: OrderStatus) = show { builder ->
         // Two segments: cooking and delivering
         // We don't want to show first "fast" statuses (placed and accepted)
         val cookingSegment = Notification.ProgressStyle.Segment(100)
@@ -55,11 +80,22 @@ class NotificationBuilderImpl(
                         .setColor(context.getColor(R.color.order_status_cooked))
                 )
             )
+            .setProgressTrackerIcon(R.drawable.ic_launcher_background)
+
+
+        val bitmap =
+            composeToBitmap(context, "77 U 777 ZB")
+
+        builder.setLargeIcon(
+            bitmap
+        )
+
 
         // Change icon based on the status
         when (orderStatus) {
             is OrderStatus.Placed -> {
                 builder.setSmallIcon(R.drawable.ic_notification_placed)
+
             }
 
             is OrderStatus.Accepted -> {
@@ -171,5 +207,97 @@ class NotificationBuilderImpl(
         @DrawableRes resId: Int,
     ): Notification.ProgressStyle {
         return setProgressTrackerIcon(Icon.createWithResource(context, resId))
+    }
+}
+
+
+@Composable
+fun VehiclePlateIcon(plateNumber: String) {
+    Column(
+        modifier = Modifier
+            .background(Color.White)
+            .padding(4.dp)
+            .width(100.dp)
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.ic_large),
+            contentDescription = "Van",
+            modifier = Modifier
+                .height(60.dp)
+                .fillMaxWidth(),
+            contentScale = ContentScale.Fit
+        )
+        Text(
+            text = plateNumber,
+            textAlign = TextAlign.Center,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color.LightGray)
+                .padding(4.dp),
+            color = Color.Black
+        )
+    }
+}
+
+
+//suspend fun composeToBitmap(context: Context, plateNumber: String): Bitmap {
+//    return withContext(Dispatchers.Main) {
+//        val composeView = ComposeView(context)
+//        composeView.setContent {
+//            VehiclePlateIcon(plateNumber)
+//        }
+//
+//        // Measure and layout
+//        val width = 300
+//        val height = 150
+//
+//        val specWidth = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+//        val specHeight = View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+//
+//        composeView.measure(specWidth, specHeight)
+//        composeView.layout(0, 0, width, height)
+//
+//        val bitmap = createBitmap(width, height)
+//        val canvas = Canvas(bitmap)
+//        composeView.draw(canvas)
+//        bitmap
+//    }
+//}
+
+
+suspend fun composeToBitmap(context: Context, plateNumber: String): Bitmap {
+    return withContext(Dispatchers.Main) {
+        val composeView = ComposeView(context)
+        composeView.setContent {
+            VehiclePlateIcon(plateNumber)
+        }
+
+        val width = 300
+        val height = 150
+
+        // Attach to a window to ensure recomposer is available
+        val popup = PopupWindow(context).apply {
+            contentView = composeView
+
+//            width = 1
+//            height = 1
+        }
+
+        // Show popup off-screen (avoids flicker)
+        popup.showAtLocation(composeView, android.view.Gravity.NO_GRAVITY, 0, 0)
+
+        // Force layout after attachment
+        val specWidth = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+        val specHeight = View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+        composeView.measure(specWidth, specHeight)
+        composeView.layout(0, 0, width, height)
+
+        val bitmap = createBitmap(width, height)
+        val canvas = Canvas(bitmap)
+        composeView.draw(canvas)
+
+        popup.dismiss()
+        bitmap
     }
 }
